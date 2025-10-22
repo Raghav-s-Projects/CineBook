@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Movie Ticket Booking System</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --background-color: #1a202c; /* Tailwind gray-900 */
+            --seat-color: #4a5568; /* Tailwind gray-600 */
+            --selected-seat-color: #63b3ed; /* Tailwind blue-400 */
+            --occupied-seat-color: #cbd5e0; /* Tailwind gray-300 */
+            --screen-color: #f7fafc; /* Tailwind gray-100 */
+            --text-color: #f7fafc; /* Tailwind gray-100 */
+        }
+
+        body {
+            font-family: 'Lato', 'Segoe UI', sans-serif;
+        }
+        
+        /* Styles for the 3D perspective screen and seats */
+        .seat-container {
+            perspective: 1000px;
+        }
+
+        .screen {
+            background-color: var(--screen-color);
+            height: 90px;
+            width: 100%;
+            margin: 20px 0;
+            transform: rotateX(-45deg);
+            box-shadow: 0 3px 10px rgba(255, 255, 255, 0.7);
+        }
+
+        .seat {
+            background-color: var(--seat-color);
+            height: 18px;
+            width: 22px;
+            margin: 4px;
+            border-top-left-radius: 10px;
+            border-top-right-radius: 10px;
+            transition: transform 0.2s ease-in-out, background-color 0.2s ease-in-out;
+        }
+
+        .seat.selected { background-color: var(--selected-seat-color); }
+        .seat.occupied { background-color: var(--occupied-seat-color); cursor: not-allowed; }
+        .seat:nth-of-type(2) { margin-right: 20px; }
+        .seat:nth-last-of-type(2) { margin-left: 20px; }
+        .seat:not(.occupied):hover { cursor: pointer; transform: scale(1.2); }
+
+        .showcase .seat:not(.occupied):hover { cursor: default; transform: scale(1); }
+
+        /* Modal backdrop */
+        .modal-backdrop {
+            transition: opacity 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100">
+
+    <div id="app">
+
+        <div id="page-movies" class="page-content">
+            <div class="container mx-auto px-4 py-12">
+                <h1 class="text-4xl font-bold text-center mb-10 text-white">Now Showing</h1>
+                <div id="movie-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+                    </div>
+            </div>
+        </div>
+
+        <div id="page-booking" class="page-content hidden">
+            <div class="min-h-screen flex flex-col items-center justify-center p-4">
+                <button id="back-to-movies" class="absolute top-5 left-5 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">
+                    &larr; Back to Movies
+                </button>
+                
+                <div id="booking-details" class="text-center mb-6">
+                    <h2 id="movie-title" class="text-3xl font-bold"></h2>
+                    <p id="movie-price" class="text-lg text-gray-400"></p>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="font-bold">Select Showtime:</label>
+                    <div id="showtimes-container" class="flex gap-2 mt-2">
+                        </div>
+                </div>
+
+                <ul class="flex bg-gray-800 p-2 rounded-md shadow-md mb-6 space-x-6 text-sm text-gray-400">
+                    <li><div class="seat inline-block align-middle"></div><small class="ml-2">Available</small></li>
+                    <li><div class="seat selected inline-block align-middle"></div><small class="ml-2">Selected</small></li>
+                    <li><div class="seat occupied inline-block align-middle"></div><small class="ml-2">Occupied</small></li>
+                </ul>
+
+                <div class="seat-container w-full max-w-2xl">
+                    <div class="screen"></div>
+                    <div id="seat-map" class="space-y-2">
+                        </div>
+                </div>
+
+                <p class="text-lg mt-8">You have selected <span id="count" class="font-bold text-blue-400 text-xl">0</span> seats for a total price of ₹<span id="total" class="font-bold text-blue-400 text-xl">0</span></p>
+                <button id="book-btn" class="mt-4 bg-blue-500 text-white font-bold py-3 px-8 rounded-lg hover:bg-blue-600 transition-colors shadow-lg">Book Now</button>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="modal" class="modal-backdrop fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center hidden opacity-0 z-50">
+        <div class="bg-gray-800 rounded-lg shadow-2xl p-8 max-w-sm w-full text-center transform scale-90 transition-transform duration-300">
+            <h3 id="modal-title" class="text-2xl font-bold mb-4"></h3>
+            <p id="modal-body" class="text-gray-300 mb-6"></p>
+            <button id="modal-close-btn" class="bg-blue-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-blue-600 transition-colors">OK</button>
+        </div>
+    </div>
+
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DATA ---
+            const movieData = [
+                {
+                    name: 'Joker',
+                    price: 120,
+                    poster: 'https://media.themoviedb.org/t/p/w600_and_h900_bestv2/udDclJoHjfjb8Ekgsd4FDteOkCU.jpg',
+                    showtimes: [
+                        { time: '10:00 AM', occupied: [10, 11, 14, 15, 25, 30] },
+                        { time: '01:00 PM', occupied: [5, 6, 7, 8, 22, 23, 38, 39] },
+                        { time: '04:00 PM', occupied: [2, 3, 18, 19, 20, 21, 33, 34] },
+                        { time: '07:00 PM', occupied: Array.from({ length: 48 }, (_, i) => i) } // All seats occupied for demo
+                    ]
+                },
+                {
+                    name: 'The Batman',
+                    price: 100,
+                    poster: 'https://media.themoviedb.org/t/p/w600_and_h900_bestv2/74xTEgt7R36Fpooo50r9T25onhq.jpg',
+                    showtimes: [
+                        { time: '11:00 AM', occupied: [0, 1, 12, 13, 28, 29] },
+                        { time: '02:30 PM', occupied: [4, 9, 10, 17, 18, 26, 27] },
+                        { time: '06:00 PM', occupied: [6, 7, 15, 16, 31, 32, 45, 46] },
+                        { time: '09:30 PM', occupied: [20, 21, 33, 34, 40, 41] },
+                    ]
+                },
+                {
+                    name: 'Dune: Part Two',
+                    price: 150,
+                    poster: 'https://media.themoviedb.org/t/p/w600_and_h900_bestv2/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
+                    showtimes: [
+                        { time: '10:30 AM', occupied: [3, 4, 13, 14, 30, 31, 44] },
+                        { time: '01:45 PM', occupied: [1, 2, 9, 10, 11, 24, 25] },
+                        { time: '05:00 PM', occupied: [5, 6, 19, 20, 35, 36, 37] },
+                        { time: '08:15 PM', occupied: [8, 17, 18, 27, 28, 40] },
+                    ]
+                },
+                {
+                    name: 'Interstellar',
+                    price: 110,
+                    poster: 'https://media.themoviedb.org/t/p/w600_and_h900_bestv2/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
+                    showtimes: [
+                        { time: '12:00 PM', occupied: [7, 8, 16, 17, 29, 30] },
+                        { time: '03:30 PM', occupied: [0, 1, 10, 11, 21, 22, 34, 35] },
+                        { time: '07:00 PM', occupied: [4, 5, 14, 15, 25, 26, 42] },
+                        { time: '10:15 PM', occupied: [2, 3, 19, 20, 38, 39, 47] },
+                    ]
+                }
+            ];
+            const TOTAL_SEATS = 48;
+
+            // --- DOM ELEMENTS ---
+            const movieGrid = document.getElementById('movie-grid');
+            const seatMapContainer = document.getElementById('seat-map');
+            const countEl = document.getElementById('count');
+            const totalEl = document.getElementById('total');
+            const movieTitleEl = document.getElementById('movie-title');
+            const moviePriceEl = document.getElementById('movie-price');
+            const showtimesContainer = document.getElementById('showtimes-container');
+            const bookBtn = document.getElementById('book-btn');
+            const backBtn = document.getElementById('back-to-movies');
+
+            // Pages
+            const pages = document.querySelectorAll('.page-content');
+            const moviesPage = document.getElementById('page-movies');
+            const bookingPage = document.getElementById('page-booking');
+
+            // Modal
+            const modal = document.getElementById('modal');
+            const modalTitle = document.getElementById('modal-title');
+            const modalBody = document.getElementById('modal-body');
+            const modalCloseBtn = document.getElementById('modal-close-btn');
+
+            // --- APP STATE ---
+            let currentMovieIndex = 0;
+            let currentShowtimeIndex = 0;
+
+            // --- FUNCTIONS ---
+            
+            // Modal Functions
+            const openModal = (title, body) => {
+                modalTitle.textContent = title;
+                modalBody.textContent = body;
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    modal.classList.remove('opacity-0');
+                    modal.querySelector('div').classList.remove('scale-90');
+                }, 10);
+            };
+
+            const closeModal = () => {
+                modal.classList.add('opacity-0');
+                modal.querySelector('div').classList.add('scale-90');
+                setTimeout(() => modal.classList.add('hidden'), 300);
+            };
+
+            // Page Navigation
+            const showPage = (pageId) => {
+                pages.forEach(p => p.classList.add('hidden'));
+                document.getElementById(pageId).classList.remove('hidden');
+            };
+
+            // Update count and total
+            const updateSelectedCount = () => {
+                const selectedSeats = document.querySelectorAll('#seat-map .seat.selected');
+                const selectedSeatsCount = selectedSeats.length;
+                
+                countEl.innerText = selectedSeatsCount;
+                totalEl.innerText = selectedSeatsCount * movieData[currentMovieIndex].price;
+            };
+
+            // Save selected seats to localStorage
+            const saveSelectedSeats = () => {
+                const selectedSeats = document.querySelectorAll('#seat-map .seat.selected');
+                const seatsIndex = [...selectedSeats].map(seat => +seat.dataset.index);
+                // FIX 1: Added backticks
+                const key = `selectedSeats_${currentMovieIndex}_${currentShowtimeIndex}`;
+                localStorage.setItem(key, JSON.stringify(seatsIndex));
+            };
+
+            // Draw seat map
+            const drawSeatMap = () => {
+                seatMapContainer.innerHTML = '';
+                const movie = movieData[currentMovieIndex];
+                const showtime = movie.showtimes[currentShowtimeIndex];
+                const allSeats = Array.from({ length: TOTAL_SEATS }, (_, i) => i);
+
+                // Check if all seats are occupied
+                if (showtime.occupied.length === TOTAL_SEATS) {
+                    openModal('Sold Out!', 'We are sorry, but this show is completely booked. Please select another showtime.');
+                }
+                
+                // FIX 2: Added backticks
+                const selectedSeatsKey = `selectedSeats_${currentMovieIndex}_${currentShowtimeIndex}`;
+                const locallySelectedSeats = JSON.parse(localStorage.getItem(selectedSeatsKey)) || [];
+
+                // Create rows of 8
+                for (let i = 0; i < 6; i++) {
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-center';
+                    for (let j = 0; j < 8; j++) {
+                        const seatIndex = i * 8 + j;
+                        const seat = document.createElement('div');
+                        seat.className = 'seat';
+                        seat.dataset.index = seatIndex;
+                        if (showtime.occupied.includes(seatIndex)) {
+                            seat.classList.add('occupied');
+                        }
+                        if (locallySelectedSeats.includes(seatIndex)) {
+                            seat.classList.add('selected');
+                        }
+                        row.appendChild(seat);
+                    }
+                    seatMapContainer.appendChild(row);
+                }
+                updateSelectedCount();
+            };
+
+            // Populate booking page with movie data
+            const populateBookingPage = () => {
+                const movie = movieData[currentMovieIndex];
+                movieTitleEl.textContent = movie.name;
+                // FIX 3: Added backticks
+                moviePriceEl.textContent = `Price: ₹${movie.price} per ticket`;
+                
+                showtimesContainer.innerHTML = '';
+                movie.showtimes.forEach((st, index) => {
+                    const button = document.createElement('button');
+                    button.textContent = st.time;
+                    button.dataset.index = index;
+                    button.className = 'px-4 py-2 rounded-lg border border-gray-600 hover:bg-gray-700 transition-colors';
+                    if (index === currentShowtimeIndex) {
+                        button.classList.add('bg-blue-500', 'border-blue-500', 'text-white');
+                        button.classList.remove('border-gray-600');
+                    }
+                    showtimesContainer.appendChild(button);
+                });
+                
+                drawSeatMap();
+            };
+
+            // Populate main movies page
+            const populateMoviesPage = () => {
+                movieGrid.innerHTML = '';
+                movieData.forEach((movie, index) => {
+                    const movieCard = document.createElement('div');
+                    movieCard.className = 'bg-gray-800 rounded-lg overflow-hidden shadow-lg transform hover:-translate-y-2 transition-transform duration-300';
+                    movieCard.innerHTML = `
+                        <img src="${movie.poster}" alt="${movie.name}" class="w-full h-96 object-cover" onerror="this.onerror=null;this.src='https://placehold.co/400x600/1a202c/ffffff?text=Image+Error';">
+                        <div class="p-4">
+                            <h3 class="font-bold text-xl mb-2">${movie.name}</h3>
+                            <p class="text-gray-400 mb-4">Ticket Price: ₹${movie.price}</p>
+                            <button data-index="${index}" class="select-movie-btn w-full bg-blue-500 text-white font-bold py-2 px-4 rounded hover:bg-blue-600 transition-colors">
+                                See Showtimes
+                            </button>
+                        </div>
+                    `;
+                    movieGrid.appendChild(movieCard);
+                });
+            };
+
+            // --- EVENT LISTENERS ---
+
+            // Movie selection
+            movieGrid.addEventListener('click', (e) => {
+                if (e.target.classList.contains('select-movie-btn')) {
+                    currentMovieIndex = +e.target.dataset.index;
+                    currentShowtimeIndex = 0; // Reset to first showtime
+                    populateBookingPage();
+                    showPage('page-booking');
+                }
+            });
+
+            // Back to movies list
+            backBtn.addEventListener('click', () => {
+                showPage('page-movies');
+            });
+
+            // Showtime selection
+            showtimesContainer.addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    currentShowtimeIndex = +e.target.dataset.index;
+                    populateBookingPage();
+                }
+            });
+
+            // Seat selection
+            seatMapContainer.addEventListener('click', e => {
+                if (e.target.classList.contains('seat') && !e.target.classList.contains('occupied')) {
+                    e.target.classList.toggle('selected');
+                    updateSelectedCount();
+                    saveSelectedSeats();
+                }
+            });
+
+            // Book button
+            bookBtn.addEventListener('click', () => {
+                const selectedSeats = document.querySelectorAll('#seat-map .seat.selected');
+                if (selectedSeats.length > 0) {
+                    // FIX 4: Added backticks to the second argument
+                    openModal('Booking Confirmed!', `You have successfully booked ${selectedSeats.length} seat(s) for ${movieData[currentMovieIndex].name}. Total amount: ₹${totalEl.innerText}.`);
+                    
+                    // Add selected to occupied
+                    const newOccupied = [...selectedSeats].map(seat => +seat.dataset.index);
+                    const movie = movieData[currentMovieIndex];
+                    const showtime = movie.showtimes[currentShowtimeIndex];
+                    showtime.occupied = [...new Set([...showtime.occupied, ...newOccupied])];
+                    
+                    // Clear local storage and redraw
+                    // FIX 5: Added backticks
+                    localStorage.removeItem(`selectedSeats_${currentMovieIndex}_${currentShowtimeIndex}`);
+                    drawSeatMap();
+                } else {
+                    openModal('No Seats Selected', 'Please select at least one seat to proceed with the booking.');
+                }
+            });
+            
+            // Modal close
+            modalCloseBtn.addEventListener('click', closeModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeModal();
+            });
+
+            // --- INITIALIZATION ---
+            populateMoviesPage();
+            showPage('page-movies');
+        });
+    </script>
+</body>
+</html>
