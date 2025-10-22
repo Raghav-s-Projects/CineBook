@@ -28,6 +28,15 @@ The application provides a multi-page feel, allowing users to browse a list of m
 * **Image Fallbacks:** Includes an `onerror` handler to display a clean placeholder if a movie poster fails to load.
 
 ---
+## 🚀 Live Demo
+
+This project is deployed using GitHub Pages. You can view the live site here:
+
+**[https://Raghav-s-Projects.github.io/CineBook/](https://Raghav-s-Projects.github.io/CineBook/)**
+
+*(**Important:** Replace `YourUsername` and `YourRepoName` with your actual GitHub username and the name of this repository!)*
+
+---
 
 ## 🛠 Tech Stack
 
